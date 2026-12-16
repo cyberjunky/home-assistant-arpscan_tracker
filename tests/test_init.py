@@ -2,6 +2,7 @@
 
 from unittest.mock import AsyncMock
 
+import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_HOME, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
@@ -13,7 +14,10 @@ from pytest_homeassistant.typing import WebSocketGenerator
 from custom_components.arpscan_tracker.const import (
     CONF_CONSIDER_HOME,
     CONF_EXCLUDE,
+    CONF_HOSTS,
     CONF_INCLUDE,
+    CONF_INTERFACE,
+    CONF_NETWORK,
     CONF_RESOLVE_HOSTNAMES,
     DOMAIN,
     SCAN_INTERVAL,
@@ -93,13 +97,39 @@ async def test_options_update_reloads(
     """Changing the options reloads the entry with the new settings."""
     assert await _setup(hass, mock_config_entry)
 
-    hass.config_entries.async_update_entry(
-        mock_config_entry, options={**ENTRY_OPTIONS, CONF_INCLUDE: ["192.168.1.11"]}
+    result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
+    schema = result["data_schema"].schema
+    lists = (CONF_INCLUDE, CONF_EXCLUDE, CONF_HOSTS)
+    unchanged = {str(key): ENTRY_OPTIONS[key] for key in schema if key not in lists}
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {**unchanged, CONF_INCLUDE: "192.168.1.11"}
     )
     await hass.async_block_till_done()
 
     assert mock_config_entry.state is ConfigEntryState.LOADED
     assert set(mock_config_entry.runtime_data.data) == {MAC_LAPTOP}
+
+
+@pytest.mark.usefixtures("mock_interfaces")
+async def test_reconfigure_reloads_once(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_scan: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A loaded entry takes another network without a warning about its reload."""
+    assert await _setup(hass, mock_config_entry)
+
+    result = await mock_config_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_INTERFACE: ENTRY_DATA[CONF_INTERFACE], CONF_NETWORK: "192.168.7.0/24"},
+    )
+    await hass.async_block_till_done()
+
+    assert result["reason"] == "reconfigure_successful"
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+    assert "has an update listener" not in caplog.text
 
 
 async def test_scan_error_makes_entities_unavailable(

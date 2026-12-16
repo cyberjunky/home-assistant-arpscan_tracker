@@ -5,7 +5,12 @@ from ipaddress import IPv4Address, IPv4Network
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import (
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+    OptionsFlowWithReload,
+)
 from homeassistant.core import callback
 
 from .const import (
@@ -236,7 +241,7 @@ class ArpScanConfigFlow(ConfigFlow, domain=DOMAIN):
         return ArpScanOptionsFlow()
 
 
-class ArpScanOptionsFlow(OptionsFlow):
+class ArpScanOptionsFlow(OptionsFlowWithReload):
     """Handle options flow for ARP-Scan Device Tracker."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
